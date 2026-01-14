@@ -4,69 +4,61 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-Claude Code에서 MySQL 데이터베이스에 접근하기 위한 **읽기 전용** MCP(Model Context Protocol) 서버입니다. SELECT, SHOW, DESCRIBE, EXPLAIN 쿼리만 허용되며, INSERT/UPDATE/DELETE/DROP 등의 쓰기 작업은 차단됩니다.
+MySQL 데이터베이스에 접근하기 위한 **읽기 전용** MCP(Model Context Protocol) 서버. NPM 패키지로 배포됨 (`@ahngbeom/mysql-mcp-server`).
 
-## 빌드 및 실행 명령어
+## 빌드 및 실행
 
 ```bash
-# 빌드 (TypeScript → JavaScript)
-npm run build
-
-# 개발 모드 (tsx로 직접 실행)
-npm run dev
-
-# 빌드된 서버 실행
-npm start
+npm run build    # TypeScript → JavaScript (dist/)
+npm run dev      # 개발 모드 (tsx로 직접 실행)
+npm start        # 빌드된 서버 실행
 ```
 
-## 환경 변수 설정
+## 로컬 테스트
 
-서버 실행 시 필요한 환경 변수:
-- `MYSQL_HOST`: MySQL 호스트 (기본값: localhost)
-- `MYSQL_PORT`: MySQL 포트 (기본값: 3306)
-- `MYSQL_USER`: 사용자 이름 (기본값: root)
-- `MYSQL_PASS`: 비밀번호
-- `MYSQL_DB`: 데이터베이스 이름 (기본값: mysql)
+```bash
+# 환경변수 설정 후 개발 모드로 실행
+MYSQL_HOST=localhost MYSQL_PORT=3306 MYSQL_USER=root MYSQL_PASS=password MYSQL_DB=testdb npm run dev
+```
+
+MCP 서버는 stdio 통신을 사용하므로 직접 테스트하려면 JSON-RPC 메시지를 stdin으로 전송해야 함.
 
 ## 아키텍처
 
-단일 파일 구조(`src/index.ts`)로, 다음 컴포넌트로 구성:
+단일 파일 구조 (`src/index.ts`):
 
-1. **Connection Pool**: `mysql2/promise`를 사용한 커넥션 풀 관리 (최대 5개 연결)
-2. **MCP Server**: `@modelcontextprotocol/sdk`를 사용한 서버 구현
-3. **Tool Handlers**: 6개의 읽기 전용 도구 제공
-   - `query`: SELECT/SHOW/DESCRIBE/EXPLAIN 쿼리 실행
-   - `list_tables`: 테이블 목록 조회
-   - `describe_table`: 테이블 구조 확인
-   - `show_indexes`: 인덱스 정보 조회
-   - `show_create_table`: CREATE TABLE 문 확인
-   - `explain`: 실행 계획 분석
-4. **Resource Handlers**: 테이블별 스키마 및 샘플 데이터 리소스 제공
+```
+┌─────────────────────────────────────────────────────────┐
+│  MCP Server (@modelcontextprotocol/sdk)                 │
+│  ├── Tool Handlers (6개 도구)                            │
+│  │   └── query, list_tables, describe_table,            │
+│  │       show_indexes, show_create_table, explain       │
+│  └── Resource Handlers (테이블별 스키마/샘플 데이터)        │
+├─────────────────────────────────────────────────────────┤
+│  Connection Pool (mysql2/promise, 최대 5 연결)           │
+└─────────────────────────────────────────────────────────┘
+```
 
 ## 쿼리 보안
 
-`query` 도구는 SQL 문자열의 접두사를 검사하여 읽기 전용 쿼리만 허용합니다:
-- 허용: `select`, `show`, `describe`, `explain`
-- 차단: 그 외 모든 쿼리 (INSERT, UPDATE, DELETE, DROP 등)
+**중요**: `src/index.ts:160-177`에서 읽기 전용 검증 수행
 
-## Claude Code 설정 예시
-
-`~/.claude.json` 또는 프로젝트의 `.mcp.json`에 추가:
-
-```json
-{
-  "mcpServers": {
-    "mysql": {
-      "command": "npx",
-      "args": ["@ahngbeom/mysql-mcp-server"],
-      "env": {
-        "MYSQL_HOST": "localhost",
-        "MYSQL_PORT": "3306",
-        "MYSQL_USER": "your_user",
-        "MYSQL_PASS": "your_password",
-        "MYSQL_DB": "your_database"
-      }
-    }
-  }
-}
+```typescript
+const allowedPrefixes = ["select", "show", "describe", "explain"];
+const isReadOnly = allowedPrefixes.some(prefix => trimmedSql.startsWith(prefix));
 ```
+
+- 허용: `SELECT`, `SHOW`, `DESCRIBE`, `EXPLAIN`
+- 차단: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `CREATE`, `ALTER` 등
+
+수정 시 보안 우회가 발생하지 않도록 주의 (예: 주석, 서브쿼리 등으로 우회 시도 가능성 검토).
+
+## 환경 변수
+
+| 변수 | 기본값 | 설명 |
+|------|--------|------|
+| `MYSQL_HOST` | localhost | MySQL 호스트 |
+| `MYSQL_PORT` | 3306 | MySQL 포트 |
+| `MYSQL_USER` | root | 사용자 |
+| `MYSQL_PASS` | (없음) | 비밀번호 |
+| `MYSQL_DB` | mysql | 데이터베이스 |
