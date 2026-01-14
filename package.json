@@ -1,6 +1,6 @@
 {
   "name": "@ahngbeom/mysql-mcp-server",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Read-only MySQL MCP Server for Claude Code",
   "type": "module",
   "main": "dist/index.js",
