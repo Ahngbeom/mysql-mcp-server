@@ -23,5 +23,8 @@ npm-debug.log*
 .env.local
 .env.*.local
 
+# MCP Configuration (contains sensitive credentials)
+.mcp.json
+
 # Test
 coverage/
